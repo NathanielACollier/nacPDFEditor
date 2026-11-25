@@ -8,15 +8,17 @@ public static class MainWindow
 {
     private static nac.Forms.Form __form; // mainly use this to set Title
     private static models.MainWindow model;
-    private static nac.PDFUtilityLib.repositories.PDFDocImageReader pdfImageReader;
     private static byte[] currentPDFData;
-    
+    private static BroadsidePdfViewer broadsideViewer;
+
     public static async Task run(Form form)
     {
         model = new models.MainWindow();
         model.IsPDFReady = false;
         form.DataContext = model;
         __form = form;
+
+        broadsideViewer = new BroadsidePdfViewer(model);
 
         model.PropertyChanged += (_s, _args) =>
         {
@@ -51,7 +53,7 @@ public static class MainWindow
                             {
                                 if (_keyArgs.Key == Avalonia.Input.Key.Enter)
                                 {
-                                    await refreshCurrentPage(); // page number changes by them entering in textbox, so just refresh
+                                    await gotoCurrentPage(); // page number changes by them entering in textbox, so just refresh
                                 }
                             }
                             catch (Exception ex)
@@ -80,13 +82,15 @@ public static class MainWindow
                                         TooltipText = "Rotate Current Page Left"
                                     })
                         .Button(_f => _f.Image(nameof(model.ImagesRotateRight)), onclick_rotateCurrentPageRight,
-                            style: new Style
-                            {
-                                width = 50,
-                                TooltipText = "Rotate Current Page Right"
-                            });
-                }, style: new Style{height = 30})
-            .Image(nameof(model.CurrentPageImage));
+                             style: new Style
+                             {
+                                 width = 50,
+                                 TooltipText = "Rotate Current Page Right"
+                             });
+                 }, style: new Style{height = 30});
+
+            broadsideViewer.View.StateChanged += onViewerStateChanged;
+            broadsideViewer.AddToForm(dependOnPDFVG);
         }, style: new Style{isVisibleModelName = nameof(model.IsPDFReady)})
         .Display();
     }
@@ -95,24 +99,23 @@ public static class MainWindow
     {
         try
         {
-            var pdfData = await Task.Run(async () =>
+            var pdfData = await Task.Run(() =>
             {
                 using (var ms = new System.IO.MemoryStream(currentPDFData))
                 {
-                    // itext thinks of pages as 1 thorugh end
-                    // where some of the other stuff thinks of it as starting with 0
-                    var alteredPDFData = repos.itextPDFManipulation.rotatePageRight90(pdfStream: ms, model.currentPageNumber + 1);
+                    // itext thinks of pages as 1 through end,
+                    // and currentPageNumber is the 1-based page the user is on.
+                    var alteredPDFData = repos.itextPDFManipulation.rotatePageRight90(pdfStream: ms, model.currentPageNumber);
 
                     return alteredPDFData;
                 }
-
             });
 
-            await displayPdfDataAtPage(pdfData, model.currentPageNumber);
+            await rotateCurrentPageToTempFileAndShow(pdfData);
         }
         catch (Exception ex)
         {
-            await repos.ErrorHandlerWindow.display(__form, ex, "Rotate Page Left");
+            await repos.ErrorHandlerWindow.display(__form, ex, "Rotate Page Right");
         }
     }
 
@@ -120,20 +123,19 @@ public static class MainWindow
     {
         try
         {
-            var pdfData = await Task.Run(async () =>
+            var pdfData = await Task.Run(() =>
             {
                 using (var ms = new System.IO.MemoryStream(currentPDFData))
                 {
-                    // itext thinks of pages as 1 thorugh end
-                    // where some of the other stuff thinks of it as starting with 0
-                    var alteredPDFData = repos.itextPDFManipulation.rotatePageLeft90(pdfStream: ms, model.currentPageNumber + 1);
+                    // itext thinks of pages as 1 through end,
+                    // and currentPageNumber is the 1-based page the user is on.
+                    var alteredPDFData = repos.itextPDFManipulation.rotatePageLeft90(pdfStream: ms, model.currentPageNumber);
 
                     return alteredPDFData;
                 }
-
             });
-            
-            await displayPdfDataAtPage(pdfData, model.currentPageNumber);
+
+            await rotateCurrentPageToTempFileAndShow(pdfData);
         }
         catch (Exception ex)
         {
@@ -145,33 +147,19 @@ public static class MainWindow
     {
         try
         {
-            if (model.currentPageNumber > pdfImageReader.PageCount - 2)
-            {
-                return;
-            }
-
-            model.currentPageNumber++;
-            await refreshCurrentPage();
-
+            broadsideViewer.View.NextPage();
         }
         catch (Exception ex)
         {
             await repos.ErrorHandlerWindow.display(__form, ex, "Next Page Button Click");
         }
-
     }
 
     private static async Task onclick_prevPDFPageButton()
     {
         try
         {
-            if (model.currentPageNumber < 1)
-            {
-                return;
-            }
-
-            model.currentPageNumber--;
-            await refreshCurrentPage();
+            broadsideViewer.View.PreviousPage();
         }
         catch (Exception ex)
         {
@@ -179,14 +167,23 @@ public static class MainWindow
         }
     }
 
-
-    private static async Task refreshCurrentPage()
+    private static async Task gotoCurrentPage()
     {
-        var pageImage = await Task.Run(() =>
+        try
         {
-            return pdfImageReader.getPageAsImage(model.currentPageNumber);
-        });
-        model.CurrentPageImage = pageImage;
+            broadsideViewer.View.GoToPage(model.currentPageNumber - 1);
+        }
+        catch (Exception ex)
+        {
+            await repos.ErrorHandlerWindow.display(__form, ex, "Page Number Textbox Enter Press");
+        }
+    }
+
+
+    private static void onViewerStateChanged(object? sender, Broadside.Viewer.Avalonia.PdfViewStateChangedEventArgs e)
+    {
+        model.currentPageNumber = e.State.PageIndex + 1;
+        model.PageCountDisplayText = $"of {e.State.PageCount - 1}";
     }
 
     private static async Task reloadPDFFileThenRefreshCurrentPageImageDisplay()
@@ -198,27 +195,23 @@ public static class MainWindow
             return pdfFileData;
         });
 
-        await displayPdfDataAtPage(result, 0);
+        currentPDFData = result; // save this for rotation
     }
 
-    private static async Task displayPdfDataAtPage(byte[] pdfData, int pageNumber)
+    private static async Task rotateCurrentPageToTempFileAndShow(byte[] rotatedData)
     {
-        var result = await Task.Run(() =>
+        var tempPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+            "nacPDFEditor_rotated_" + System.IO.Path.GetFileNameWithoutExtension(model.PDFFilePath) + ".pdf");
+
+        await Task.Run(() =>
         {
-            var reader = new nac.PDFUtilityLib.repositories.PDFDocImageReader(pdfData: pdfData);
-
-            var img = reader.getPageAsImage(pageNumber);
-
-            return (reader: reader,
-                img: img);
+            System.IO.File.WriteAllBytes(tempPath, rotatedData);
         });
-        
-        model.CurrentPageImage = result.img;
-        pdfImageReader = result.reader;
-        currentPDFData = pdfData; // save this for manipulation
-        model.PageCountDisplayText = $"of {pdfImageReader.PageCount - 1}";
+
+        currentPDFData = rotatedData;
+        broadsideViewer.View.Source = tempPath;
     }
-    
+
     
     private static async Task OnPDFFilePathChange()
     {

@@ -22,12 +22,6 @@ public class MainWindow : nac.ViewModelBase.ViewModelBase
         set { SetValue(() => currentPageNumber, value);}
     }
 
-    public byte[] CurrentPageImage
-    {
-        get { return GetValue(() => CurrentPageImage); }
-        set { SetValue(() => CurrentPageImage, value);}
-    }
-
     public string PageCountDisplayText
     {
         get { return GetValue(() => PageCountDisplayText); }

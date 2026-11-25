@@ -28,6 +28,12 @@ public class MainWindow : nac.ViewModelBase.ViewModelBase
         set { SetValue(() => PageCountDisplayText, value);}
     }
 
+    public string ZoomDisplayText
+    {
+        get { return GetValue(() => ZoomDisplayText); }
+        set { SetValue(() => ZoomDisplayText, value);}
+    }
+
     public byte[] ImagesLeftArrow { get; private set; }
     public byte[] ImagesRightArrow { get; private set; }
     public byte[] ImagesRotateLeft { get; private set; }

@@ -9,17 +9,17 @@
 
     <ItemGroup>
       <PackageReference Include="itext7" Version="7.2.5" />
-      <PackageReference Include="nac.Forms" Version="12.1.1.3" />
+      <PackageReference Include="nac.Forms" Version="12.1.2.2" />
       <PackageReference Include="nac.PDFUtilityLib" Version="1.0.1" />
       <PackageReference Include="nac.ViewModelBase" Version="1.0.1" />
       <PackageReference Include="Broadside.Viewer.Avalonia" Version="0.1.0-preview.10" />
     </ItemGroup>
 
     <ItemGroup>
-      <PackageReference Include="Avalonia.Desktop" Version="12.1.4" />
-      <PackageReference Include="Avalonia.Skia" Version="12.1.4" />
-      <PackageReference Include="Avalonia.HarfBuzz" Version="12.1.4" />
-      <PackageReference Include="Avalonia.Themes.Simple" Version="12.1.4" />
+      <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
+      <PackageReference Include="Avalonia.Skia" Version="12.2.0" />
+      <PackageReference Include="Avalonia.HarfBuzz" Version="12.2.0" />
+      <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.0" />
     </ItemGroup>
 
     <ItemGroup>

@@ -1,4 +1,6 @@
-﻿using iText.Kernel.Pdf;
+﻿using Avalonia.Media;
+using Broadside.Viewer;
+using iText.Kernel.Pdf;
 using nac.Forms;
 using nac.Forms.model;
 
@@ -35,9 +37,9 @@ public static class MainWindow
         })
         .VerticalGroup(dependOnPDFVG =>
         {
-            dependOnPDFVG.HorizontalGroup(hg =>
+            dependOnPDFVG.HorizontalGroup(navHg =>
                 {
-                    hg.Text("Page:", new Style { width = 50 })
+                    navHg.Text("Page:", toolbarLabelStyle)
                         .TextBoxFor(nameof(model.currentPageNumber), convertFromUIToModel: (str) =>
                         {
                             if (int.TryParse(str, out int myNum))
@@ -46,7 +48,7 @@ public static class MainWindow
                             }
 
                             return 0;
-                        }, style: new Style { width = 50 },
+                        }, style: toolbarTextBoxStyle,
                         onKeyPress: async (_keyArgs) =>
                         {
                             try
@@ -62,32 +64,24 @@ public static class MainWindow
                             }
 
                         })
-                        .TextFor(nameof(model.PageCountDisplayText), style: new Style { width = 50 })
+                        .TextFor(nameof(model.PageCountDisplayText), style: toolbarLabelStyle)
                         .Button(_f => _f.Image(nameof(model.ImagesLeftArrow)), onClick: onclick_prevPDFPageButton,
-                                    style: new Style
-                                    {
-                                        width = 50,
-                                        TooltipText = "Previous Page"
-                                    })
+                            style: toolbarIconButtonStyle("Previous Page"))
                         .Button(_f => _f.Image(nameof(model.ImagesRightArrow)), onClick: onclick_nextPDFPageButton,
-                                    style: new Style
-                                    {
-                                        width = 50,
-                                        TooltipText = "Next Page"
-                                    })
+                            style: toolbarIconButtonStyle("Next Page"))
                         .Button(_f => _f.Image(nameof(model.ImagesRotateLeft)), onclick_rotateCurrentPageLeft,
-                                    style: new Style
-                                    {
-                                        width = 50,
-                                        TooltipText = "Rotate Current Page Left"
-                                    })
+                            style: toolbarIconButtonStyle("Rotate Current Page Left"))
                         .Button(_f => _f.Image(nameof(model.ImagesRotateRight)), onclick_rotateCurrentPageRight,
-                             style: new Style
-                             {
-                                 width = 50,
-                                 TooltipText = "Rotate Current Page Right"
-                             });
-                 }, style: new Style{height = 30});
+                            style: toolbarIconButtonStyle("Rotate Current Page Right"));
+                }, style: toolbarRowStyle)
+            .HorizontalGroup(zoomHg =>
+                {
+                    zoomHg.Button("−", onclick_zoomOutButton, style: toolbarTextButtonStyle("Zoom Out"))
+                        .TextFor(nameof(model.ZoomDisplayText), style: toolbarLabelStyle)
+                        .Button("+", onclick_zoomInButton, style: toolbarTextButtonStyle("Zoom In"))
+                        .Button("Fit", onclick_fitPageButton, style: toolbarTextButtonStyle("Fit Page"))
+                        .Button("100%", onclick_actualSizeButton, style: toolbarTextButtonStyle("Actual Size (100%)"));
+                }, style: toolbarRowStyle);
 
             broadsideViewer.View.StateChanged += onViewerStateChanged;
             broadsideViewer.AddToForm(dependOnPDFVG);
@@ -180,10 +174,60 @@ public static class MainWindow
     }
 
 
+    private static async Task onclick_zoomInButton()
+    {
+        try
+        {
+            broadsideViewer.View.ZoomBy(1.25);
+        }
+        catch (Exception ex)
+        {
+            await repos.ErrorHandlerWindow.display(__form, ex, "Zoom In Button Click");
+        }
+    }
+
+    private static async Task onclick_zoomOutButton()
+    {
+        try
+        {
+            broadsideViewer.View.ZoomBy(0.8);
+        }
+        catch (Exception ex)
+        {
+            await repos.ErrorHandlerWindow.display(__form, ex, "Zoom Out Button Click");
+        }
+    }
+
+    private static async Task onclick_fitPageButton()
+    {
+        try
+        {
+            broadsideViewer.View.ZoomTo(ZoomMode.FitPage);
+        }
+        catch (Exception ex)
+        {
+            await repos.ErrorHandlerWindow.display(__form, ex, "Fit Page Button Click");
+        }
+    }
+
+    private static async Task onclick_actualSizeButton()
+    {
+        try
+        {
+            broadsideViewer.View.ZoomTo(ZoomMode.ActualSize);
+        }
+        catch (Exception ex)
+        {
+            await repos.ErrorHandlerWindow.display(__form, ex, "Actual Size Button Click");
+        }
+    }
+
+
     private static void onViewerStateChanged(object? sender, Broadside.Viewer.Avalonia.PdfViewStateChangedEventArgs e)
     {
         model.currentPageNumber = e.State.PageIndex + 1;
         model.PageCountDisplayText = $"of {e.State.PageCount - 1}";
+        model.ZoomDisplayText = $"{e.State.Zoom * 100:0}%";
     }
 
     private static async Task reloadPDFFileThenRefreshCurrentPageImageDisplay()
@@ -238,5 +282,52 @@ public static class MainWindow
 
 
     }
-    
+
+    private static readonly Color toolbarTextColor = Color.FromArgb(0xFF, 0x21, 0x25, 0x29);
+    private static readonly Color toolbarButtonBackground = Color.FromArgb(0xFF, 0xE8, 0xEC, 0xF0);
+    private static readonly Color toolbarRowBackground = Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF);
+
+    private static Style toolbarRowStyle => new Style
+    {
+        backgroundColor = toolbarRowBackground,
+        height = 34,
+    };
+
+    private static Style toolbarLabelStyle => new Style
+    {
+        foregroundColor = toolbarTextColor,
+        backgroundColor = toolbarRowBackground,
+        fontSize = 13,
+        fontWeight = FontWeight.Normal,
+        width = 50,
+    };
+
+    private static Style toolbarTextBoxStyle => new Style
+    {
+        width = 40,
+        height = 26,
+        fontSize = 13,
+    };
+
+    private static Style toolbarIconButtonStyle(string tooltip) => new Style
+    {
+        foregroundColor = toolbarTextColor,
+        backgroundColor = toolbarButtonBackground,
+        width = 34,
+        height = 26,
+        fontSize = 14,
+        TooltipText = tooltip,
+    };
+
+    private static Style toolbarTextButtonStyle(string tooltip) => new Style
+    {
+        foregroundColor = toolbarTextColor,
+        backgroundColor = toolbarButtonBackground,
+        width = 44,
+        height = 26,
+        fontSize = 13,
+        fontWeight = FontWeight.SemiBold,
+        TooltipText = tooltip,
+    };
+
 }

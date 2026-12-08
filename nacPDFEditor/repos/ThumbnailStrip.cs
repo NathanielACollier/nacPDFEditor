@@ -22,6 +22,7 @@ public class ThumbnailStrip
     private readonly models.MainWindow _model;
 
     private readonly ListBox _listBox = new();
+    private VirtualizingStackPanel? _panel;
     private readonly ObservableCollection<models.ThumbnailItem> _items = new();
 
     private PDFDocImageReader? _reader;
@@ -31,6 +32,7 @@ public class ThumbnailStrip
     private volatile bool _rendering;
     private CancellationTokenSource _cts = new();
     private bool _suppressNav;
+    private Avalonia.Threading.DispatcherTimer _scrollDebounce;
 
     public Action<int>? NavigateToPage { get; set; }
 
@@ -40,7 +42,12 @@ public class ThumbnailStrip
 
         _listBox.ItemsSource = _items;
         _listBox.ItemsPanel = new Avalonia.Controls.Templates.FuncTemplate<Panel>(
-            () => new VirtualizingStackPanel { Orientation = Orientation.Horizontal });
+            () =>
+            {
+                var panel = new VirtualizingStackPanel { Orientation = Orientation.Horizontal };
+                _panel = panel;
+                return panel;
+            });
         _listBox.SelectionMode = Avalonia.Controls.SelectionMode.Single;
         _listBox.ItemTemplate = new FuncDataTemplate<object>((item, _nameScope) => BuildItemControl(item as models.ThumbnailItem));
 
@@ -57,21 +64,27 @@ public class ThumbnailStrip
             }
         };
 
-        // Only the thumbnails that actually appear in view get rendered.
-        _listBox.ContainerPrepared += (_s, _args) =>
+        // As virtualization recycles containers while the user scrolls, recompute
+        // the visible window from the live scroll offset and drop stale requests,
+        // so rendering follows the viewport instead of trailing behind it.
+        _scrollDebounce = new Avalonia.Threading.DispatcherTimer
         {
-            if (_args.Container is ListBoxItem boxItem && boxItem.DataContext is models.ThumbnailItem ti)
-            {
-                requestPageAndNeighbors(ti.PageIndex);
-            }
+            Interval = TimeSpan.FromMilliseconds(80),
         };
-        _listBox.ContainerIndexChanged += (_s, _args) =>
+        _scrollDebounce.Tick += (_s, _e) =>
         {
-            if (_args.Container is ListBoxItem boxItem && boxItem.DataContext is models.ThumbnailItem ti)
-            {
-                requestPageAndNeighbors(ti.PageIndex);
-            }
+            _scrollDebounce.Stop();
+            onScroll();
         };
+
+        void restartDebounce()
+        {
+            _scrollDebounce.Stop();
+            _scrollDebounce.Start();
+        }
+
+        _listBox.ContainerPrepared += (_s, _args) => restartDebounce();
+        _listBox.ContainerIndexChanged += (_s, _args) => restartDebounce();
     }
 
     public void Load(byte[] pdfData)
@@ -194,11 +207,52 @@ public class ThumbnailStrip
         return border;
     }
 
-    private void requestPageAndNeighbors(int page)
+    private void onScroll()
     {
-        requestPage(page - 1);
-        requestPage(page);
-        requestPage(page + 1);
+        // Clear the pending queue and only enqueue items that are actually visible.
+        // This prevents accumulating renders for pages we've scrolled past.
+        _pending.Clear();
+
+        if (_items.Count == 0)
+        {
+            return;
+        }
+
+        // Prefer the virtualizing panel's actual realized indices -- they are the
+        // exact items the ListBox is showing, with no drift from estimated
+        // offset/width math (which could miss the leading visible items).
+        int firstVisible = 0;
+        int lastVisible = Math.Min(_items.Count - 1, 4);
+
+        if (_panel != null && _panel.FirstRealizedIndex >= 0 && _panel.LastRealizedIndex >= _panel.FirstRealizedIndex)
+        {
+            firstVisible = _panel.FirstRealizedIndex;
+            lastVisible = _panel.LastRealizedIndex;
+        }
+        else
+        {
+            // Fallback: estimate from the scroll offset and viewport size.
+            var scroll = _listBox.Scroll;
+            if (scroll != null)
+            {
+                double offset = scroll.Offset.X; // horizontal scrolling
+                double viewportWidth = scroll.Viewport.Width;
+                double itemWidth = ThumbnailWidth + 6; // ThumbnailWidth + margin (3 on each side)
+
+                if (itemWidth > 0 && viewportWidth > 0)
+                {
+                    firstVisible = Math.Max(0, (int)(offset / itemWidth));
+                    lastVisible = Math.Min(_items.Count - 1, (int)((offset + viewportWidth) / itemWidth));
+                }
+            }
+        }
+
+        // Render the visible items plus a small margin for smooth scrolling.
+        int margin = 2;
+        for (int i = Math.Max(0, firstVisible - margin); i <= Math.Min(_items.Count - 1, lastVisible + margin); i++)
+        {
+            requestPage(i);
+        }
     }
 
     private void requestPage(int page)

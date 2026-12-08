@@ -17,6 +17,7 @@ public class ThumbnailStrip
 {
     private const int ThumbnailWidth = 120;
     private const int ThumbnailHeight = 160;
+    private const int ThumbnailStripHeight = 200;
 
     private readonly models.MainWindow _model;
 
@@ -301,22 +302,21 @@ public class ThumbnailStrip
 
     public void AddToForm(nac.Forms.Form form)
     {
-        ApplyExpandedCollapsed(_model.ShowThumbnails);
+        // The drawer is a fixed-height row that is shown/hidden by toggling
+        // IsVisible on the ListBox itself. Using rowAutoHeight:false means the
+        // Grid row is sized to the control's Height (200), and IsVisible=false
+        // collapses that row to nothing -- a clean show/hide without a blank band.
+        _listBox.Height = ThumbnailStripHeight;
+        _listBox.IsVisible = _model.ShowThumbnails;
 
         _model.PropertyChanged += (_s, _args) =>
         {
             if (string.Equals(_args.PropertyName, nameof(_model.ShowThumbnails)))
             {
-                Dispatcher.UIThread.Post(() => ApplyExpandedCollapsed(_model.ShowThumbnails));
+                Dispatcher.UIThread.Post(() => _listBox.IsVisible = _model.ShowThumbnails);
             }
         };
 
-        form._Extend_AddRowToHost(ctrl: _listBox, functions: null, rowAutoHeight: true);
-    }
-
-    private void ApplyExpandedCollapsed(bool expanded)
-    {
-        _listBox.Height = expanded ? 200 : 0;
-        _listBox.IsVisible = expanded;
+        form._Extend_AddRowToHost(ctrl: _listBox, functions: null, rowAutoHeight: false);
     }
 }

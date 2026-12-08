@@ -34,6 +34,12 @@ public class MainWindow : nac.ViewModelBase.ViewModelBase
         set { SetValue(() => ZoomDisplayText, value);}
     }
 
+    public bool ShowThumbnails
+    {
+        get { return GetValue(() => ShowThumbnails); }
+        set { SetValue(() => ShowThumbnails, value);}
+    }
+
     public byte[] ImagesLeftArrow { get; private set; }
     public byte[] ImagesRightArrow { get; private set; }
     public byte[] ImagesRotateLeft { get; private set; }

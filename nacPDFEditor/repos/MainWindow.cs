@@ -12,6 +12,7 @@ public static class MainWindow
     private static models.MainWindow model;
     private static byte[] currentPDFData;
     private static BroadsidePdfViewer broadsideViewer;
+    private static ThumbnailStrip thumbnailStrip;
 
     public static async Task run(Form form)
     {
@@ -72,7 +73,9 @@ public static class MainWindow
                         .Button(_f => _f.Image(nameof(model.ImagesRotateLeft)), onclick_rotateCurrentPageLeft,
                             style: toolbarIconButtonStyle("Rotate Current Page Left"))
                         .Button(_f => _f.Image(nameof(model.ImagesRotateRight)), onclick_rotateCurrentPageRight,
-                            style: toolbarIconButtonStyle("Rotate Current Page Right"));
+                            style: toolbarIconButtonStyle("Rotate Current Page Right"))
+                        .Button("Thumbnails", onclick_toggleThumbnails,
+                            style: toolbarTextButtonStyle("Show / hide page thumbnails"));
                 }, style: toolbarRowStyle)
             .HorizontalGroup(zoomHg =>
                 {
@@ -85,6 +88,10 @@ public static class MainWindow
 
             broadsideViewer.View.StateChanged += onViewerStateChanged;
             broadsideViewer.AddToForm(dependOnPDFVG);
+
+            thumbnailStrip = new ThumbnailStrip(model);
+            thumbnailStrip.NavigateToPage = gotoPageFromThumbnail;
+            thumbnailStrip.AddToForm(dependOnPDFVG);
         }, style: new Style{isVisibleModelName = nameof(model.IsPDFReady)})
         .Display();
     }
@@ -165,12 +172,32 @@ public static class MainWindow
     {
         try
         {
-            broadsideViewer.View.GoToPage(model.currentPageNumber - 1);
+            await gotoPage(model.currentPageNumber - 1);
         }
         catch (Exception ex)
         {
             await repos.ErrorHandlerWindow.display(__form, ex, "Page Number Textbox Enter Press");
         }
+    }
+
+    private static async Task gotoPage(int zeroBasedPageIndex)
+    {
+        if (zeroBasedPageIndex < 0)
+        {
+            return;
+        }
+
+        broadsideViewer.View.GoToPage(zeroBasedPageIndex);
+    }
+
+    private static void gotoPageFromThumbnail(int zeroBasedPageIndex)
+    {
+        broadsideViewer.View.GoToPage(zeroBasedPageIndex);
+    }
+
+    private static async Task onclick_toggleThumbnails()
+    {
+        model.ShowThumbnails = !model.ShowThumbnails;
     }
 
 
@@ -228,6 +255,8 @@ public static class MainWindow
         model.currentPageNumber = e.State.PageIndex + 1;
         model.PageCountDisplayText = $"of {e.State.PageCount - 1}";
         model.ZoomDisplayText = $"{e.State.Zoom * 100:0}%";
+
+        thumbnailStrip?.GoToCurrentPage(e.State.PageIndex);
     }
 
     private static async Task reloadPDFFileThenRefreshCurrentPageImageDisplay()
@@ -240,6 +269,7 @@ public static class MainWindow
         });
 
         currentPDFData = result; // save this for rotation
+        thumbnailStrip?.Load(currentPDFData); // build the thumbnail strip from the same bytes
     }
 
     private static async Task rotateCurrentPageToTempFileAndShow(byte[] rotatedData)
@@ -253,6 +283,7 @@ public static class MainWindow
         });
 
         currentPDFData = rotatedData;
+        thumbnailStrip?.Load(rotatedData); // keep thumbnails in sync with the rotation
         broadsideViewer.View.Source = tempPath;
     }
 
